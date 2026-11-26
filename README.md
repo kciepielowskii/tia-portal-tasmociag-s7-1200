@@ -114,7 +114,7 @@ Obsługa wyłącznika awaryjnego w tym projekcie ma charakter **wyłącznie sygn
 |---|---|
 | `Tasmociag_S7-1200.zap21` | Archiwum projektu TIA Portal (otwieranie: *Project → Retrieve*) |
 | `Program_Tasmociag.pdf` | Wydruk programu – drabinki z komentarzami i tabele zmiennych (do podglądu bez TIA Portal) |
-| `screenshots/` | Zrzuty ekranu wybranych sieci |
+| `*.png` | Zrzuty ekranu wybranych sieci |
 
 ## Wymagania
 
@@ -128,13 +128,13 @@ Obsługa wyłącznika awaryjnego w tym projekcie ma charakter **wyłącznie sygn
 ## Zrzuty ekranu
 
 ### Program główny (OB1)
-![OB1](screenshots/ob1.png)
+![OB1](ob1.png)
 
 ### Rozruch układu z warunkami zatrzymania
-![Podtrzymanie](screenshots/podtrzymanie.png)
+![Podtrzymanie](podtrzymanie.png)
 
 ### Kontrola zacięcia – zbocze narastające i nadzór czasu
-![Zacięcie](screenshots/zaciecie.png)
+![Zacięcie](zaciecie.png)
 
 ### Wspólna lampka alarmowa
-![Lampka alarmowa](screenshots/lampka_alarm.png)
+![Lampka alarmowa](lampka_alarm.png)
