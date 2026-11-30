@@ -2,7 +2,7 @@
 
 Projekt edukacyjny programu PLC sterującego taśmociągiem produkcyjnym, napisany w **TIA Portal V21** dla sterownika **SIMATIC S7-1200 (CPU 1214C DC/DC/DC)** w języku drabinkowym (LAD).
 
-Program realizuje sekwencję startu z ostrzeżeniem, zliczanie sztuk w partii, obsługę wyłącznika awaryjnego z kwitowaniem oraz kontrolę zacięcia taśmy. Logika jest podzielona na bloki wielokrotnego użytku (FB/FC).
+Program realizuje sekwencję startu z ostrzeżeniem, zliczanie sztuk w partii, obsługę wyłącznika awaryjnego z kwitowaniem oraz kontrolę zacięcia taśmy. Logika jest podzielona na bloki wielokrotnego użytku (FB/FC). Program został **uruchomiony i przetestowany w symulatorze S7-PLCSIM V21**.
 
 ---
 
@@ -43,7 +43,7 @@ Main [OB1]
 | `DB_Tasma1` | Instance DB | Dane instancji FB_Tasma dla taśmy nr 1 |
 | `FC_Sygnalizacja` | FC | Sygnalizacja bez pamięci – stan lampek wyliczany w każdym cyklu |
 
-Podział odpowiedzialności: **FB_Tasma wyznacza stan procesu** (bity Rozruch, Partia_Gotowa, Awaria, Alarm_Zaciecie), a **FC_Sygnalizacja decyduje, jak go pokazać**. Każde wyjście fizyczne sterowane jest z dokładnie jednego miejsca w programie.
+Podział odpowiedzialności: **FB_Tasma wyznacza stan procesu** (bity Rozruch, Partia_Gotowa, Awaria, Alarm_Zaciecie), a **FC_Sygnalizacja decyduje, jak go pokazać**. Każde wyjście fizyczne i każdy bit stanu jest przypisywany w dokładnie jednym miejscu programu.
 
 Dzięki parametryzacji przez interfejs bloku FB_Tasma można użyć dla kolejnych taśm – wystarczy kolejne wywołanie z nową instancją DB.
 
@@ -87,6 +87,41 @@ Miganie realizowane z bajtu zegarowego CPU (Clock memory, `MB100`): 1 Hz – pra
 
 ---
 
+## Uruchomienie i testy w S7-PLCSIM V21
+
+Program został wgrany do symulowanego CPU 1214C i przetestowany przy użyciu **tabeli SIM w S7-PLCSIM V21** (ustawianie wejść I0.0–I0.5, obserwacja wyjść) oraz **monitoringu online w TIA Portal** (stan styków i zmiennych w blokach FB_Tasma i Main).
+
+### Scenariusze testowe
+
+| # | Test | Oczekiwany wynik | Wynik |
+|---|---|---|---|
+| 1 | Start po uruchomieniu CPU (E-Stop odblokowany) | Start zablokowany do czasu skwitowania awarii z rozruchu | ✅ |
+| 2 | Kwitowanie + impuls Start | Lampka H1 ciągła 5 s, potem silnik Q0.1 i miganie H1 | ✅ |
+| 3 | Puszczenie przycisku Start | Układ pracuje dalej (podtrzymanie bitu Rozruch) | ✅ |
+| 4 | Impuls Stop | Natychmiastowe zatrzymanie silnika | ✅ |
+| 5 | 10 impulsów czujnika SN_Sztuka | Partia_Gotowa = 1, zatrzymanie taśmy, miganie H2 | ✅ |
+| 6 | Start przy zakończonej partii | Brak startu do czasu resetu licznika | ✅ |
+| 7 | Reset licznika + Start | Licznik = 0, nowa partia | ✅ |
+| 8 | Praca bez nowej sztuki przez 15 s | Alarm_Zaciecie = 1, zatrzymanie, miganie H3 | ✅ |
+| 9 | Nowa sztuka w trakcie odliczania | Timer nadzoru zeruje się i liczy od nowa | ✅ |
+| 10 | Kwitowanie alarmu zacięcia + Start | Alarm skasowany, ponowny start taśmy | ✅ |
+
+### Wnioski z uruchomienia – znaleziony i poprawiony błąd
+
+**Objaw:** po 15 s bez nowej sztuki taśma zatrzymywała się, ale alarm zacięcia nie był zapamiętywany – lampka H3 nie sygnalizowała przyczyny postoju.
+
+**Diagnoza (monitoring online):** zmienna `Alarm_Zaciecie` była przypisywana w **dwóch sieciach** – cewką na wyjściu timera w Network 3 oraz w gałęzi zapamiętania alarmu w Network 4. Przebieg w kolejnych cyklach:
+
+1. Timer kończy odliczanie → `Alarm_Zaciecie = 1`, Network 5 zrywa podtrzymanie Rozruch.
+2. Silnik się zatrzymuje → timer się zeruje → wyjście Q timera = 0.
+3. Cewka w Network 3 wpisuje `Alarm_Zaciecie = 0` i kasuje stan zapamiętany w Network 4.
+
+Alarm trwał więc tylko jeden cykl sterownika.
+
+**Poprawka:** usunięto cewkę z Network 3. Network 4 korzysta bezpośrednio z `#Timer_Zaciecie.Q`, a `Alarm_Zaciecie` jest przypisywany wyłącznie w jednym miejscu (podtrzymanie kasowane przyciskiem Kwituj). Po ponownym wgraniu programu test nr 8 i 10 przechodzi poprawnie.
+
+---
+
 ## Czego się nauczyłem
 
 - Podtrzymanie (self-hold) i projektowanie warunków zatrzymania w gałęzi podtrzymania, a nie bezpośrednio przed wyjściem.
@@ -95,9 +130,13 @@ Miganie realizowane z bajtu zegarowego CPU (Clock memory, `MB100`): 1 Hz – pra
 - **Wykrywanie zbocza narastającego** (styk P) – reagowanie na zdarzenie zamiast na stan.
 - Zasada **fail-safe**: przyciski zatrzymujące podłączone fizycznie jako NC; różnica między fizycznym typem styku a stykiem w programie.
 - Alarmy z zapamiętaniem i **kwitowaniem**.
-- Zasada „jedna cewka – jedno wyjście” i oddzielenie logiki procesu od sygnalizacji.
+- Zasada „jedna cewka – jedno przypisanie” – również dla bitów stanu, nie tylko wyjść fizycznych (błąd znaleziony podczas testów).
+- Oddzielenie logiki procesu od sygnalizacji.
 - Adresowanie pamięci (bit / bajt / słowo / podwójne słowo) i unikanie nakładania się obszarów.
 - Konfiguracja CPU: Clock memory, ustawienia ochrony i dostępu (Users and roles).
+- **Uruchomienie w symulatorze:** wgrywanie programu do S7-PLCSIM, praca online, monitoring bloków, tabele SIM do symulacji wejść.
+- **Diagnostyka programu online** – szukanie przyczyny niedziałania po przebiegu sygnału (stan styków w monitoringu).
+- Unikanie konfliktu adresów IP przy kilku instancjach sterowników w symulatorze.
 - Dokumentowanie programu: tytuły i komentarze sieci, bloków i zmiennych.
 
 ---
@@ -114,27 +153,40 @@ Obsługa wyłącznika awaryjnego w tym projekcie ma charakter **wyłącznie sygn
 |---|---|
 | `Tasmociag_S7-1200.zap21` | Archiwum projektu TIA Portal (otwieranie: *Project → Retrieve*) |
 | `Program_Tasmociag.pdf` | Wydruk programu – drabinki z komentarzami i tabele zmiennych (do podglądu bez TIA Portal) |
-| `*.png` | Zrzuty ekranu wybranych sieci |
+| `screenshots/` | Zrzuty ekranu wybranych sieci i testów w symulatorze |
 
 ## Wymagania
 
 - TIA Portal **V21** lub nowszy (STEP 7 Professional / Basic)
 - Do symulacji: S7-PLCSIM V21
 
-> Program skompilowany bez błędów. Testy w symulatorze S7-PLCSIM – w przygotowaniu.
+> Program skompilowany bez błędów i przetestowany w symulatorze S7-PLCSIM V21 (patrz sekcja *Uruchomienie i testy*).
 
 ---
 
 ## Zrzuty ekranu
 
 ### Program główny (OB1)
-![OB1](ob1.png)
+![OB1](screenshots/ob1.png)
+![OB1 – sygnalizacja](screenshots/ob1_2.png)
 
 ### Rozruch układu z warunkami zatrzymania
-![Podtrzymanie](podtrzymanie.png)
+![Podtrzymanie](screenshots/podtrzymanie.png)
 
 ### Kontrola zacięcia – zbocze narastające i nadzór czasu
-![Zacięcie](zaciecie.png)
+![Zacięcie](screenshots/zaciecie.png)
 
 ### Wspólna lampka alarmowa
-![Lampka alarmowa](lampka_alarm.png)
+![Lampka alarmowa](screenshots/lampka_alarm.png)
+
+### Symulacja – tabela SIM w S7-PLCSIM V21
+![Tabela SIM](screenshots/plcsim_sim_table.png)
+
+### Monitoring online – rozruch z podtrzymaniem
+![Monitoring rozruchu](screenshots/monitoring_rozruch.png)
+
+### Test – zakończenie partii (10 sztuk)
+![Partia gotowa](screenshots/partia_gotowa.png)
+
+### Test – alarm zacięcia po 15 s
+![Alarm zacięcia](screenshots/alarm_zaciecie.png)
