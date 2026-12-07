@@ -406,7 +406,8 @@ Obsługa wyłącznika awaryjnego w tym projekcie ma charakter **wyłącznie sygn
 ![HMI ustawienia](screenshots/hmi_ustawienia.png)
 
 ### Panel HMI – walidacja wartości spoza zakresu
-![HMI walidacja](screenshots/hmi_walidacja.png)
+![HMI walidacja – liczba sztuk](screenshots/hmi_walidacja_licznik.png)
+![HMI walidacja – czas zacięcia](screenshots/hmi_walidacja_czas.png)
 
 ### DB_Ustawienia – parametry z Retain
 ![DB_Ustawienia](screenshots/db_ustawienia.png)
