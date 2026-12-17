@@ -1,0 +1,94 @@
+﻿FUNCTION_BLOCK "FB_Tasma_SCL"
+TITLE = Logika taśmy (SCL)
+{ S7_Optimized_Access := 'TRUE' }
+AUTHOR : 'Konrad Ciepielowski'
+FAMILY : Tasmociag
+VERSION : 1.0
+//Rozruch z opóźnieniem 5 s, licznik partii, E-Stop z kwitowaniem, kontrola zacięcia. Start i Kwituj na zboczu narastającym, Reset tylko przy zatrzymanej taśmie. Liczba sztuk i czas zacięcia z wejść, ograniczane funkcją LIMIT.
+   VAR_INPUT 
+      Start : Bool;   // Przycisk Start (pulpit lub HMI), NO – reaguje na zbocze narastające
+      Stop : Bool;   // Przycisk Stop (pulpit lub HMI) – 1 = zatrzymanie taśmy
+      Czujnik : Bool;   // Czujnik obecności sztuki na końcu taśmy
+      Reset : Bool;   // Reset licznika partii, NO – aktywny tylko przy zatrzymanej taśmie
+      E_STOP_OK : Bool;   // Wyłącznik awaryjny, NC. 1 = odblokowany, 0 = wciśnięty / przerwany obwód
+      Kwituj : Bool;   // Kwitowanie alarmów (E-Stop, zacięcie), NO – reaguje na zbocze 
+      Sztuk_W_Partii : Int;   // Zadana liczba sztuk w partii (z DB_Ustawienia), ograniczana w bloku do 1-100
+      Czas_Zaciecia_s : Int;   // Czas nadzoru zacięcia [s] (z DB_Ustawienia), ograniczany w bloku do 5-600 s
+   END_VAR
+
+   VAR_OUTPUT 
+      Silnik : Bool;   // Załączenie silnika taśmy (po 5 s opóźnienia od Rozruchu)
+      Rozruch : Bool;   // Sekwencja pracy aktywna (rozruch lub praca)
+      Partia_Gotowa : Bool;   // Osiągnięto zadaną liczbę sztuk – taśma zatrzymana, wymagany Reset
+      Liczba_Sztuk : Int;   // Aktualna liczba sztuk w partii
+      Awaria : Bool;   // Alarm E-Stop, nieskwitowany
+      Alarm_Zaciecie : Bool;   // Alarm zacięcia taśmy / braku materiału, nieskwitowany
+   END_VAR
+
+   VAR 
+      Timer_Rozruch {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;   // TON – opóźnienie startu silnika 5 s (ostrzeżenie lampką H1)
+   END_VAR
+   VAR RETAIN
+      Licznik_Sztuk {InstructionName := 'CTU_INT'; LibVersion := '1.0'} : CTU_INT;   // CTU – licznik sztuk w partii (Retain – partia zachowana po zaniku zasilania)
+   END_VAR
+   VAR 
+      Timer_Zaciecie {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;   // TON – nadzór czasu między sztukami, czas z wejścia Czas_Zaciecia_s
+      Czujnik_Pam { S7_SetPoint := 'True'} : Bool := false;   // Pamięć zbocza czujnika (stan z poprzedniego cyklu)
+      Start_Pam : Bool;   // Pamięć zbocza sygnału Start (stan z poprzedniego cyklu)
+      Kwituj_Pam : Bool;   // Pamięć zbocza sygnału Kwituj (stan z poprzedniego cyklu)
+   END_VAR
+
+   VAR_TEMP 
+      Nowa_Sztuka : Bool;   // Impuls jednego cyklu: pojawienie się nowej sztuki przed czujnikiem
+      Czas_s_Ogr : Int;   // Czas nadzoru zacięcia [s] po ograniczeniu do 5–600 s, podstawa PT timera
+      Sztuk_Ogr : Int;   // Liczba sztuk w partii po ograniczeniu do 1–100, wartość PV licznika
+      Start_Zbocze : Bool;   // Impuls jednego cyklu: wciśnięcie Start
+      Kwituj_Zbocze : Bool;   // Impuls jednego cyklu: wciśnięcie Kwituj
+   END_VAR
+
+
+BEGIN
+	// N0 - Zbocza przycisków (ochrona przed zawieszonym przyciskiem / samoczynnym restartem)
+	#Start_Zbocze := #Start AND NOT #Start_Pam;
+	#Start_Pam := #Start;
+	#Kwituj_Zbocze := #Kwituj AND NOT #Kwituj_Pam;
+	#Kwituj_Pam := #Kwituj;
+	
+	// N1 - Awaria – zapamiętanie zadziałania wyłącznika awaryjnego
+	#Awaria := NOT #E_STOP_OK OR (#Awaria AND NOT #Kwituj_Zbocze);
+	
+	// N2 - Kontrola zacięcia – wykrycie nowej sztuki (zbocze narastające)
+	#Nowa_Sztuka := #Czujnik AND NOT #Czujnik_Pam;
+	#Czujnik_Pam := #Czujnik;
+	
+	// N3 - Kontrola zacięcia – nadzór czasu między sztukami
+	// Zabezpieczenie wartości z HMI (5..600 s)
+	#Czas_s_Ogr := LIMIT(MN := 5, IN := #Czas_Zaciecia_s, MX := 600);
+	#Timer_Zaciecie(IN := #Silnik AND NOT #Nowa_Sztuka,
+	                PT := DINT_TO_TIME(INT_TO_DINT(#Czas_s_Ogr) * 1000));
+	
+	// N4 - Kontrola zacięcia – zapamiętanie alarmu zacięcia
+	#Alarm_Zaciecie := #Timer_Zaciecie.Q OR (#Alarm_Zaciecie AND NOT #Kwituj_Zbocze);
+	
+	// N5 - Rozruch układu – Start/Stop z podtrzymaniem
+	#Rozruch := (#Start_Zbocze OR #Rozruch)
+	AND NOT #Stop
+	AND NOT #Partia_Gotowa
+	AND NOT #Awaria
+	AND NOT #Alarm_Zaciecie;
+	
+	// N6 - Opóźniony start silnika taśmy (5 s)
+	#Timer_Rozruch(IN := #Rozruch,
+	               PT := T#5s,
+	               Q => #Silnik);
+	
+	// N7 - Licznik sztuk – zakończenie partii
+	// Zabezpieczenie wartości z HMI (1..100 szt.), reset tylko przy zatrzymanej taśmie
+	#Sztuk_Ogr := LIMIT(MN := 1, IN := #Sztuk_W_Partii, MX := 100);
+	#Licznik_Sztuk(CU := #Nowa_Sztuka AND #Silnik,
+	               R := #Reset AND NOT #Rozruch,
+	               PV := #Sztuk_Ogr,
+	               Q => #Partia_Gotowa,
+	               CV => #Liczba_Sztuk);
+END_FUNCTION_BLOCK
+

@@ -1,0 +1,87 @@
+﻿FUNCTION_BLOCK "FB_Statystyki_SCL"
+TITLE = Statystyki produkcji (SCL)
+{ S7_Optimized_Access := 'TRUE' }
+AUTHOR : 'Konrad Ciepielowski'
+FAMILY : Tasmociag
+VERSION : 1.0
+//Zliczanie sztuk i partii, motogodziny silnika z taktu 1 Hz, zerowanie z panelu. Liczniki z atrybutem Retain.
+   VAR_INPUT 
+      Czujnik : Bool;
+      Silnik : Bool;
+      Partia_Gotowa : Bool;
+      Takt_1Hz : Bool;
+      Zeruj : Bool;
+   END_VAR
+
+   VAR_OUTPUT 
+      Godziny : DInt;
+      Minuty : Int;
+   END_VAR
+
+   VAR RETAIN
+      Sztuki_Razem : DInt;
+      Partie_Razem : DInt;
+      Czas_Pracy_s : DInt;
+   END_VAR
+   VAR 
+      Czujnik_Pam : Bool;
+   END_VAR
+   VAR RETAIN
+      Partia_Pam : Bool;
+   END_VAR
+   VAR 
+      Takt_Pam : Bool;
+   END_VAR
+
+   VAR_TEMP 
+      Nowa_Sztuka : Bool;
+      Nowa_Partia : Bool;
+      Nowy_Takt : Bool;
+   END_VAR
+
+
+BEGIN
+	// N1 - zbocze czujnika przy pracującym silniku daje Sztuki_Razem + 1
+	#Nowa_Sztuka := #Czujnik AND NOT #Czujnik_Pam;
+	#Czujnik_Pam := #Czujnik;
+	
+	IF #Nowa_Sztuka AND #Silnik THEN
+	    #Sztuki_Razem := #Sztuki_Razem + 1;
+	END_IF;
+	
+	// N2 - zbocze Partia_Gotowa daje Partie_Razem + 1
+	
+	#Nowa_Partia := #Partia_Gotowa AND NOT #Partia_Pam;
+	#Partia_Pam := #Partia_Gotowa;
+	
+	IF #Nowa_Partia THEN
+	    #Partie_Razem := #Partie_Razem + 1;
+	END_IF;
+	
+	// N3 - zbocze Takt_1Hz przy pracującym silniku daje Czas_Pracy_s + 1
+	
+	#Nowy_Takt := #Takt_1Hz AND NOT #Takt_Pam;
+	#Takt_Pam := #Takt_1Hz;
+	
+	IF #Nowy_Takt AND #Silnik THEN
+	    #Czas_Pracy_s := #Czas_Pracy_s + 1;
+	END_IF;
+	
+	// N4 - zeruj statystyki
+	
+	IF #Zeruj THEN
+	    #Sztuki_Razem := 0;
+	    #Partie_Razem := 0;
+	    #Czas_Pracy_s := 0;
+	END_IF;
+	
+	// N5 - przeliczenie
+	
+	#Godziny := #Czas_Pracy_s / 3600;
+	#Minuty := DINT_TO_INT((#Czas_Pracy_s MOD 3600) / 60);
+	
+	
+	
+	
+END_FUNCTION_BLOCK
+

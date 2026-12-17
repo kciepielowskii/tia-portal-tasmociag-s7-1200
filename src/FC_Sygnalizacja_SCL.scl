@@ -1,0 +1,36 @@
+﻿FUNCTION "FC_Sygnalizacja_SCL" : Void
+TITLE = Sygnalizacja lampek (SCL)
+{ S7_Optimized_Access := 'TRUE' }
+AUTHOR : 'Konrad Ciepielowski'
+FAMILY : Tasmociag
+VERSION : 1.0
+//Lampki H1(praca), H2 (partia),  H3 (alarmy) - światło ciągłe lub miganie z Clock memory. Blok bez pamięci.
+   VAR_INPUT 
+      Rozruch : Bool;   // Sekwencja pracy aktywna (z FB_Tasma)
+      Silnik : Bool;   // Silnik taśmy pracuje
+      Partia_Gotowa : Bool;   // Osiągnięto zadaną liczbę sztuk (z FB_Tasma)
+      Miganie_Wolne : Bool;   // Sygnał migania dla lampki 1 (w OB1: 1 Hz)
+      Miganie_Szybkie : Bool;   // Sygnał migania dla lampek 2 i 3 (w OB1: 2 Hz)
+      E_STOP_OK : Bool;   // Stan wyłącznika awaryjnego. 1 = odblokowany, 0 = wciśnięty
+      Awaria : Bool;   // Alarm E-Stop, nieskwitowany (z FB_Tasma)
+      Alarm_Zaciecie : Bool;   // Alarm zacięcia taśmy, nieskwitowany (z FB_Tasma)
+   END_VAR
+
+   VAR_OUTPUT 
+      Lampka_Praca : Bool;   // Lampka 1 (H1) – rozruch / praca
+      Lampka_Partia : Bool;   // Lampka 2 (H2) – partia zakończona
+      Lampka_Awaria : Bool;   // Lampka 3 (H3) – wspólna lampka alarmowa
+   END_VAR
+
+
+BEGIN
+	// N1 - Sygnalizacja stanu taśmy - lampka 1
+	#Lampka_Praca := ((#Rozruch AND NOT #Silnik) OR (#Silnik AND #Miganie_Wolne)) AND NOT #Partia_Gotowa;
+	
+	// N2 - Sygnalizacja zakończenia partii - lampka 2
+	#Lampka_Partia := #Partia_Gotowa AND #Miganie_Szybkie;
+	
+	// N3 - Sygnalizacja alarmów - lampka 3 (wspólna lampka alarmowa)
+	#Lampka_Awaria := (#Awaria AND NOT #E_STOP_OK) OR (((#Awaria AND #E_STOP_OK) OR #Alarm_Zaciecie) AND #Miganie_Szybkie);
+END_FUNCTION
+
