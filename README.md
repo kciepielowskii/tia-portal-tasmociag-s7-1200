@@ -292,7 +292,7 @@ Program został wgrany do symulowanego CPU 1214C i przetestowany przy użyciu **
 | 17 | Wpisanie na panelu liczby sztuk spoza 1–100 | Panel odrzuca wartość: „Valid range [1 - 100]” | ✅ |
 | 18 | Wpisanie na panelu czasu zacięcia spoza 5–600 | Panel odrzuca wartość: „Valid range [5 - 600]” | ✅ |
 | 19 | Liczba sztuk spoza zakresu wpisana z tabeli obserwacji (z pominięciem panelu) | Blok ogranicza ją funkcją LIMIT (np. −5 → 1) | ✅ |
-| 20 | Czas zacięcia spoza zakresu wpisany z tabeli obserwacji (np. 2) | Blok ogranicza go funkcją LIMIT do 5 s | ⬜ |
+| 20 | Czas zacięcia spoza zakresu wpisany z tabeli obserwacji (np. 2) | Blok ogranicza go funkcją LIMIT do 5 s | ✅ |
 | 21 | Start i 5 impulsów czujnika | Sztuki razem = 5 | ✅ |
 | 22 | Impulsy czujnika przy zatrzymanej taśmie | Sztuki razem nie rośnie | ✅ |
 | 23 | Zakończenie partii | Partie razem +1 (jednorazowo, na zboczu) | ✅ |
@@ -302,9 +302,9 @@ Program został wgrany do symulowanego CPU 1214C i przetestowany przy użyciu **
 | 27 | Wyłączenie i ponowne włączenie CPU w PLCSIM | Statystyki zachowane (Retain) | ✅ |
 | 28 | Zmiana ustawień z panelu (np. 7 szt., 20 s), wyłączenie i włączenie CPU | Ustawienia zachowane (Retain w DB_Ustawienia) | ✅ |
 | 29 | Przerwany obwód Stop (S2 = 0 na stałe) i impuls Start | Stop_Zbiorczy = 1, taśma nie rusza (fail-safe) | ✅ |
-| 30 | Start przytrzymany na stałe, Stop, zwolnienie Stop | Taśma **nie** rusza ponownie – potrzebne nowe wciśnięcie Start | ⬜ |
-| 31 | Kwituj przytrzymany na stałe, E-Stop wciśnięty i odblokowany | Awaria pozostaje do kolejnego wciśnięcia Kwituj | ⬜ |
-| 32 | Reset licznika w trakcie pracy taśmy | Reset ignorowany, licznik liczy dalej | ⬜ |
+| 30 | Start przytrzymany na stałe, Stop, zwolnienie Stop | Taśma **nie** rusza ponownie – potrzebne nowe wciśnięcie Start | ✅ |
+| 31 | Kwituj przytrzymany na stałe, E-Stop wciśnięty i odblokowany | Awaria pozostaje do kolejnego wciśnięcia Kwituj | ✅ |
+| 32 | Reset licznika w trakcie pracy taśmy | Reset ignorowany, licznik liczy dalej | ✅ |
 
 ### Wnioski z uruchomienia – znaleziony i poprawiony błąd
 
